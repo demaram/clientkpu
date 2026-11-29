@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\LemburApprovalConfig;
+use App\Services\RecapRoleService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
@@ -99,8 +99,8 @@ class LoginController extends Controller
                 'email' => $user->email,
             ]);
 
-            // Cache recap-user flag in session so every page avoids a DB hit
-            Session::put('is_recap_user', LemburApprovalConfig::where('recap_user_id', $user->id)->exists());
+            // Cache the Perekap Lembur / Perekap SPPD flags in session so every page avoids a DB hit
+            app(RecapRoleService::class)->remember($user->id);
 
             return redirect()->intended(route('admin.dashboard'))
                 ->with('success', 'Selamat datang, ' . $user->name);

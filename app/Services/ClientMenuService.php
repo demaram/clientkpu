@@ -2,19 +2,14 @@
 
 namespace App\Services;
 
-use App\Models\LemburApprovalConfig;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Session;
-
 class ClientMenuService
 {
     /**
      * Build the full sidebar menu array for the current user.
      *
-     * Rekap Lembur / Rekap Piket / Report SPPD are appended only when the user is a
-     * recap_user_id on any lembur_approval_configs. The ClientRoleMenuFilter in adminlte.php also
-     * hides Lembur/Piket/SPPD for recap users; this service is kept for
-     * any programmatic menu overrides.
+     * Rekap Lembur / Rekap Piket are appended for a Perekap Lembur and Report SPPD for a Perekap SPPD
+     * (see RecapRoleService). The live sidebar is config/adminlte.php filtered by ClientRoleMenuFilter;
+     * this service is kept for any programmatic menu overrides.
      *
      * @return array
      */
@@ -60,7 +55,9 @@ class ClientMenuService
             ],
         ];
 
-        if ($this->isRecapUser()) {
+        $roles = app(RecapRoleService::class);
+
+        if ($roles->isPerekapLembur()) {
             $menus[] = [
                 'text' => 'Rekap Lembur',
                 'url'  => 'admin/rekap-lembur',
@@ -71,6 +68,9 @@ class ClientMenuService
                 'url'  => 'admin/rekap-piket',
                 'icon' => 'fas fa-fw fa-file-invoice',
             ];
+        }
+
+        if ($roles->isPerekapSppd()) {
             $menus[] = [
                 'text' => 'Report SPPD',
                 'url'  => 'admin/report-sppd',
@@ -79,33 +79,5 @@ class ClientMenuService
         }
 
         return $menus;
-    }
-
-    /**
-     * Check whether the current user is a recap_user_id on any approval config.
-     *
-     * Priority order to avoid unnecessary DB queries:
-     *  1. Session flag set at login time (no DB hit).
-     *  2. DB fallback for sessions that pre-date the session flag being stored.
-     *
-     * @return bool
-     */
-    private function isRecapUser(): bool
-    {
-        // Session flag is written by LoginController on every successful login.
-        if (Session::has('is_recap_user')) {
-            return (bool) Session::get('is_recap_user');
-        }
-
-        // Fallback: DB check.
-        // Auth::id() may be null when the web guard hasn't been resolved yet
-        // because these routes only use client.auth (not Laravel's auth middleware).
-        $userId = Auth::id() ?? data_get(Session::get('user'), 'id');
-
-        if (!$userId) {
-            return false;
-        }
-
-        return LemburApprovalConfig::where('recap_user_id', $userId)->exists();
     }
 }

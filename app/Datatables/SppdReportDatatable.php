@@ -12,13 +12,13 @@ use Yajra\DataTables\Facades\DataTables;
 
 /**
  * DataTables response of the Report SPPD: the SPPD of karyawan covered by the logged-in
- * Perekap Lembur, with Total Biaya, Total Diterima Pegawai and Total Diterima Perusahaan per row
+ * Perekap SPPD, with Total Biaya, Total Diterima Pegawai and Total Diterima Perusahaan per row
  * and as a footer total over every row matching the filters (not only the current page).
  */
 class SppdReportDatatable
 {
     /**
-     * Build the DataTables JSON for the current Perekap Lembur and the request's filters.
+     * Build the DataTables JSON for the current Perekap SPPD and the request's filters.
      *
      * @param  Request  $request  Optional: nama_filter, status_filter, start_date, end_date
      * @return \Illuminate\Http\JsonResponse
@@ -58,7 +58,7 @@ class SppdReportDatatable
     }
 
     /**
-     * The SPPD covered by the logged-in Perekap Lembur, narrowed by the request's filters.
+     * The SPPD covered by the logged-in Perekap SPPD, narrowed by the request's filters.
      *
      * @param  Request  $request
      * @return Builder<Sppd>

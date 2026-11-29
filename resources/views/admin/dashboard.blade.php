@@ -15,7 +15,8 @@
         </div>
     @endif
 
-    @unless($isRecapUser)
+    {{-- Approver cards: Lembur/Piket are hidden from a Perekap Lembur, SPPD from a Perekap SPPD (docs/adr/0005). --}}
+    @if(!$isRecapUser || !$isSppdRecapUser)
     <div class="row">
         <div class="col-md-12">
             <form method="GET" action="{{ route('admin.dashboard') }}" class="form-inline">
@@ -25,6 +26,9 @@
             </form>
         </div>
     </div>
+    @endif
+
+    @unless($isRecapUser)
 
     <div class="card card-primary mt-3 mb-3">
         <div class="card-header">
@@ -147,6 +151,9 @@
             </div>
         </div>
     </div>
+    @endunless
+
+    @unless($isSppdRecapUser)
     {{-- SPPD: On Process = waiting on a SIP - KPU step, Waiting Approval = waiting on a client step --}}
     <div class="card card-primary mb-3">
         <div class="card-header">

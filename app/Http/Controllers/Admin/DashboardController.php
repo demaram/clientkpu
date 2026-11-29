@@ -4,11 +4,11 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\DashboardStatsService;
+use App\Services\RecapRoleService;
 use App\Services\SppdDashboardStatsService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Session;
 
 class DashboardController extends Controller
 {
@@ -53,7 +53,9 @@ class DashboardController extends Controller
         $chartLayer2Data = $isStep2Approver ? $stats->layerSubmissionSeries(2, $clientIds, $user) : null;
 
         // --- Layer 3 charts: total pay per month (recap users only) ---
-        $isRecapUser     = (bool) Session::get('is_recap_user', false);
+        $recapRoles      = app(RecapRoleService::class);
+        $isRecapUser     = $recapRoles->isPerekapLembur();
+        $isSppdRecapUser = $recapRoles->isPerekapSppd();
         $chartData       = ($isRecapUser && $clientIds) ? $stats->totalPaySeries($clientIds, 'lembur') : null;
         $chartPiketData  = ($isRecapUser && $clientIds) ? $stats->totalPaySeries($clientIds, 'piket') : null;
 
@@ -81,6 +83,7 @@ class DashboardController extends Controller
             'isStep2Approver',
             'chartLayer2Data',
             'isRecapUser',
+            'isSppdRecapUser',
             'chartData',
             'chartPiketData',
             'chartPekerjaanData',

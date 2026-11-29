@@ -74,27 +74,30 @@ class Sppd extends Model
     }
 
     /**
-     * Scope to the SPPD of karyawan currently assigned to a Konfigurasi Lembur whose Perekap Lembur is this user.
+     * Scope to the SPPD of karyawan currently assigned to a Konfigurasi Approval SPPD whose Perekap SPPD
+     * is this user (docs/adr/0005). Konfigurasi Lembur and its Perekap Lembur play no part.
      *
      * A config limited to a project only covers SPPD filed under that project. Karyawan who are not assigned
-     * to any config, or whose assignment ended, are not covered.
+     * to any config, or whose assignment ended, are not covered; a karyawan moved to another config takes all
+     * their SPPD with them.
      *
      * @param  \Illuminate\Database\Eloquent\Builder  $query
-     * @param  int  $userId  The Perekap Lembur's user id
+     * @param  int  $userId  The Perekap SPPD's user id
+     * @return \Illuminate\Database\Eloquent\Builder
      */
     public function scopeCoveredByRecapUser($query, int $userId)
     {
         return $query->whereExists(function ($sub) use ($userId) {
             $sub->selectRaw('1')
-                ->from('lembur_approval_config_assignments as lca')
-                ->join('lembur_approval_configs as lac', 'lac.id', '=', 'lca.lembur_approval_config_id')
-                ->whereColumn('lca.karyawan_id', 'sppd.user_id')
-                ->whereColumn('lca.client_id', 'sppd.client_id')
-                ->where('lca.is_active', true)
-                ->where('lac.recap_user_id', $userId)
+                ->from('sppd_approval_config_assignments as sca')
+                ->join('sppd_approval_configs as sac', 'sac.id', '=', 'sca.sppd_approval_config_id')
+                ->whereColumn('sca.karyawan_id', 'sppd.user_id')
+                ->whereColumn('sca.client_id', 'sppd.client_id')
+                ->where('sca.is_active', true)
+                ->where('sac.recap_user_id', $userId)
                 ->where(function ($project) {
-                    $project->whereNull('lac.project_id')
-                        ->orWhereColumn('lac.project_id', 'sppd.project_id');
+                    $project->whereNull('sac.project_id')
+                        ->orWhereColumn('sac.project_id', 'sppd.project_id');
                 });
         });
     }

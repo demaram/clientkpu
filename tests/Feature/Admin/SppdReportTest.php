@@ -14,8 +14,9 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 /**
- * Report SPPD for the Perekap Lembur: which SPPD a recap user sees (karyawan currently assigned to
- * one of their Konfigurasi Lembur), the cost columns and footer totals, and that it stays read-only.
+ * Report SPPD for the Perekap SPPD: which SPPD a recap user sees (karyawan currently assigned to one
+ * of their Konfigurasi Approval SPPD, docs/adr/0005), the cost columns and footer totals, and that it
+ * stays read-only. Being Perekap Lembur gives no access.
  *
  * The tables belong to the shared legacy database and have no migrations in this repo, so each
  * test builds them, reduced to the columns in play, on the in-memory sqlite connection.
@@ -27,7 +28,7 @@ class SppdReportTest extends TestCase
     private const OTHER_RECAP_ID = 6274;
 
     /**
-     * Build the domain tables and sign in as the Perekap Lembur with one config (id 15, whole client).
+     * Build the domain tables and sign in as the Perekap SPPD with one config (id 15, whole client).
      *
      * @return void
      */
@@ -42,7 +43,7 @@ class SppdReportTest extends TestCase
             User::forceCreate(['id' => $id, 'first_name' => $name, 'last_name' => 'Recap', 'id_client' => self::CLIENT_ID]);
         }
 
-        DB::table('lembur_approval_configs')->insert(['id' => 15, 'client_id' => self::CLIENT_ID, 'project_id' => null, 'recap_user_id' => self::RECAP_ID]);
+        DB::table('sppd_approval_configs')->insert(['id' => 15, 'client_id' => self::CLIENT_ID, 'project_id' => null, 'recap_user_id' => self::RECAP_ID]);
 
         $this->actingAs(User::find(self::RECAP_ID));
     }
@@ -65,8 +66,8 @@ class SppdReportTest extends TestCase
     private function dropTables(): void
     {
         foreach ([
-            'sppd_approval_logs', 'sppd_attachments', 'sppd_costs', 'sppd_approval_config_steps', 'sppd_approval_configs',
-            'sppd', 'karyawan_project', 'lembur_approval_config_assignments', 'lembur_approval_configs',
+            'sppd_approval_logs', 'sppd_attachments', 'sppd_costs', 'sppd_approval_config_steps', 'sppd_approval_config_assignments',
+            'sppd_approval_configs', 'sppd', 'karyawan_project', 'lembur_approval_config_assignments', 'lembur_approval_configs',
             'client', 'user_client_access', 'users',
         ] as $table) {
             Schema::dropIfExists($table);
@@ -134,6 +135,17 @@ class SppdReportTest extends TestCase
         });
         Schema::create('sppd_approval_configs', function (Blueprint $t) {
             $t->integer('id')->primary();
+            $t->integer('client_id')->nullable();
+            $t->integer('project_id')->nullable();
+            $t->integer('recap_user_id')->nullable();
+            $t->boolean('is_active')->default(true);
+        });
+        Schema::create('sppd_approval_config_assignments', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('sppd_approval_config_id');
+            $t->integer('karyawan_id');
+            $t->integer('client_id');
+            $t->boolean('is_active')->default(true);
         });
         Schema::create('sppd_approval_config_steps', function (Blueprint $t) {
             $t->integer('id')->primary();
@@ -174,7 +186,7 @@ class SppdReportTest extends TestCase
     }
 
     /**
-     * Seed a karyawan with one SPPD, and optionally an assignment to a config.
+     * Seed a karyawan with one SPPD, and optionally an assignment to a Konfigurasi Approval SPPD.
      *
      * @param  int  $id  Used for the karyawan id and the SPPD id
      * @param  int|null  $configId  Config to assign the karyawan to; null = unassigned
@@ -188,8 +200,8 @@ class SppdReportTest extends TestCase
         DB::table('client')->insertOrIgnore(['id' => self::CLIENT_ID, 'nama' => 'PT Client']);
 
         if ($configId !== null) {
-            DB::table('lembur_approval_config_assignments')->insert([
-                'lembur_approval_config_id' => $configId, 'karyawan_id' => $id, 'client_id' => self::CLIENT_ID, 'is_active' => $assignmentActive,
+            DB::table('sppd_approval_config_assignments')->insert([
+                'sppd_approval_config_id' => $configId, 'karyawan_id' => $id, 'client_id' => self::CLIENT_ID, 'is_active' => $assignmentActive,
             ]);
         }
 
@@ -276,7 +288,7 @@ class SppdReportTest extends TestCase
      */
     public function test_assignment_to_another_recap_users_config_is_not_covered(): void
     {
-        DB::table('lembur_approval_configs')->insert(['id' => 16, 'client_id' => self::CLIENT_ID, 'project_id' => null, 'recap_user_id' => self::OTHER_RECAP_ID]);
+        DB::table('sppd_approval_configs')->insert(['id' => 16, 'client_id' => self::CLIENT_ID, 'project_id' => null, 'recap_user_id' => self::OTHER_RECAP_ID]);
         $this->seedSppd(8, 16);
 
         $this->assertSame([], $this->kodes());
@@ -289,7 +301,7 @@ class SppdReportTest extends TestCase
      */
     public function test_project_limited_config_covers_only_that_projects_sppd(): void
     {
-        DB::table('lembur_approval_configs')->where('id', 15)->update(['project_id' => 20]);
+        DB::table('sppd_approval_configs')->where('id', 15)->update(['project_id' => 20]);
         $this->seedSppd(8, 15, ['project_id' => 20]);
         $this->seedSppd(9, 15, ['project_id' => 21]);
 
@@ -371,15 +383,18 @@ class SppdReportTest extends TestCase
     }
 
     /**
-     * Someone who is not a Perekap Lembur gets 403 on the report and on the detail.
+     * Someone who is not a Perekap SPPD gets 403 on the report and on the detail, even when they are
+     * the Perekap Lembur of a Konfigurasi Lembur the karyawan is assigned to.
      *
      * @return void
      */
-    public function test_user_who_is_not_a_recap_user_is_forbidden(): void
+    public function test_user_who_is_not_a_perekap_sppd_is_forbidden(): void
     {
-        User::forceCreate(['id' => 7000, 'first_name' => 'Approver', 'id_client' => self::CLIENT_ID]);
+        User::forceCreate(['id' => 7000, 'first_name' => 'Perekap', 'last_name' => 'Lembur', 'id_client' => self::CLIENT_ID]);
         $this->actingAs(User::find(7000));
         $id = $this->seedSppd(8, 15);
+        DB::table('lembur_approval_configs')->insert(['id' => 40, 'client_id' => self::CLIENT_ID, 'project_id' => null, 'recap_user_id' => 7000]);
+        DB::table('lembur_approval_config_assignments')->insert(['lembur_approval_config_id' => 40, 'karyawan_id' => 8, 'client_id' => self::CLIENT_ID]);
 
         foreach ([
             fn () => app(SppdReportController::class)->index(Request::create('/admin/report-sppd'), app(SppdReportDatatable::class)),

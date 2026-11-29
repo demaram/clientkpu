@@ -4,15 +4,15 @@ namespace App\Http\Controllers\Admin;
 
 use App\Datatables\SppdReportDatatable;
 use App\Http\Controllers\Controller;
-use App\Models\LemburApprovalConfig;
 use App\Models\Sppd;
+use App\Services\RecapRoleService;
 use App\Services\SppdDetailPresenter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Report SPPD for the Perekap Lembur: a read-only list of the SPPD of karyawan covered by
- * their Konfigurasi Lembur. No approve/reject here; that stays with the approvers on e-SPPD.
+ * Report SPPD for the Perekap SPPD: a read-only list of the SPPD of karyawan covered by
+ * their Konfigurasi Approval SPPD. No approve/reject here; that stays with the approvers on e-SPPD.
  */
 class SppdReportController extends Controller
 {
@@ -45,7 +45,7 @@ class SppdReportController extends Controller
     }
 
     /**
-     * Detail of one SPPD for the modal. Only SPPD covered by this Perekap Lembur are found, so ids of
+     * Detail of one SPPD for the modal. Only SPPD covered by this Perekap SPPD are found, so ids of
      * other karyawan cannot be enumerated; the payload never offers approve/reject.
      *
      * @param  int  $id
@@ -67,13 +67,14 @@ class SppdReportController extends Controller
     }
 
     /**
-     * Abort with 403 unless the logged-in user is a Perekap Lembur on at least one Konfigurasi Lembur.
+     * Abort with 403 unless the logged-in user is a Perekap SPPD on at least one Konfigurasi Approval SPPD.
+     * Checked against the database, not the session flag, so a Perekap removed in SIP - KPU loses access at once.
      *
      * @return void
      */
     private function ensureRecapAccess(): void
     {
-        if (!LemburApprovalConfig::where('recap_user_id', Auth::id())->exists()) {
+        if (!app(RecapRoleService::class)->perekapSppdInDatabase((int) Auth::id())) {
             abort(403, 'Anda tidak memiliki akses Report SPPD');
         }
     }
